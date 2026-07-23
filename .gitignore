@@ -1,0 +1,8 @@
+.DS_Store
+.env
+credentials.txt
+release/
+*.tar
+*.tar.gz
+*.zip
+*.sql

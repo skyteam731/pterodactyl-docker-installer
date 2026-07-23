@@ -1,0 +1,57 @@
+(function () {
+    $username = getenv('PTERO_ADMIN_USERNAME') ?: 'admin';
+    $allocationId = (int) getenv('PTERO_ALLOCATION_ID');
+    $image = getenv('PTERO_YOLKS_IMAGE') ?: 'ghcr.io/pterodactyl/yolks:java_21';
+
+    $allocation = Pterodactyl\Models\Allocation::query()->findOrFail($allocationId);
+    if ($allocation->server_id) {
+        $existing = Pterodactyl\Models\Server::query()->findOrFail($allocation->server_id);
+        echo json_encode([
+            'result' => 'existing',
+            'id' => $existing->id,
+            'uuid' => $existing->uuid,
+            'status' => $existing->status,
+        ]), PHP_EOL;
+        return;
+    }
+
+    $owner = Pterodactyl\Models\User::query()->where('username', $username)->firstOrFail();
+    $egg = Pterodactyl\Models\Egg::query()->where('name', 'Paper')->firstOrFail();
+
+    $server = app(Pterodactyl\Services\Servers\ServerCreationService::class)->handle([
+        'name' => 'Minecraft-Upload',
+        'description' => 'Empty Paper/Java 21 instance for uploading an existing server',
+        'owner_id' => $owner->id,
+        'node_id' => $allocation->node_id,
+        'allocation_id' => $allocation->id,
+        'nest_id' => $egg->nest_id,
+        'egg_id' => $egg->id,
+        'memory' => 2048,
+        'swap' => 0,
+        'disk' => 20000,
+        'io' => 500,
+        'cpu' => 0,
+        'threads' => null,
+        'oom_disabled' => true,
+        'startup' => $egg->startup,
+        'image' => $image,
+        'environment' => [
+            'MINECRAFT_VERSION' => 'latest',
+            'SERVER_JARFILE' => 'server.jar',
+            'BUILD_NUMBER' => 'latest',
+            'DL_PATH' => '',
+        ],
+        'skip_scripts' => true,
+        'start_on_completion' => false,
+        'database_limit' => 0,
+        'allocation_limit' => 0,
+        'backup_limit' => 2,
+    ]);
+
+    echo json_encode([
+        'result' => 'created',
+        'id' => $server->id,
+        'uuid' => $server->uuid,
+        'status' => $server->status,
+    ]), PHP_EOL;
+})();
