@@ -29,7 +29,11 @@ for early_arg in "$@"; do
     fi
 done
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
+if SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"; then
+    :
+else
+    SCRIPT_DIR=''
+fi
 
 bootstrap_release() {
     [[ ${EUID:-$(id -u)} -eq 0 ]] || { printf '请使用 root 运行。\n' >&2; exit 1; }

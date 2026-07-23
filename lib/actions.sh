@@ -7,6 +7,31 @@ INSTALLER_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PANEL_VERSION_DEFAULT='v1.14.1'
 WINGS_VERSION_DEFAULT='v1.13.1'
 
+# Values are loaded from /opt/pterodactyl/.env by load_project_env(). Explicit
+# defaults keep static analysis honest without changing the runtime values.
+DB_IMAGE="${DB_IMAGE:-}"
+REDIS_IMAGE="${REDIS_IMAGE:-}"
+PANEL_IMAGE="${PANEL_IMAGE:-}"
+WINGS_IMAGE="${WINGS_IMAGE:-}"
+YOLKS_IMAGE="${YOLKS_IMAGE:-}"
+DB_DATABASE="${DB_DATABASE:-}"
+DB_USERNAME="${DB_USERNAME:-}"
+DB_PASSWORD="${DB_PASSWORD:-}"
+PANEL_URL="${PANEL_URL:-}"
+PUBLIC_IP="${PUBLIC_IP:-}"
+PRIVATE_IP="${PRIVATE_IP:-}"
+PANEL_HOST_PORT="${PANEL_HOST_PORT:-}"
+PANEL_PUBLIC_PORT="${PANEL_PUBLIC_PORT:-}"
+WINGS_API_PORT="${WINGS_API_PORT:-}"
+WINGS_SFTP_PORT="${WINGS_SFTP_PORT:-}"
+GAME_PORT="${GAME_PORT:-}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-}"
+ADMIN_USERNAME="${ADMIN_USERNAME:-}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
+NODE_MEMORY="${NODE_MEMORY:-}"
+NODE_DISK="${NODE_DISK:-}"
+GAME_SUBNET="${GAME_SUBNET:-}"
+
 preflight() {
     require_root
     require_linux
@@ -355,6 +380,8 @@ create_empty_server() {
         cp "$INSTALLER_ROOT/scripts/create-empty-server.tinker" "$script_target"
         chmod 600 "$script_target"
     fi
+    # The command substitution must be evaluated inside the Panel container.
+    # shellcheck disable=SC2016
     result="$(compose exec -T \
         -e PTERO_ADMIN_USERNAME="$ADMIN_USERNAME" \
         -e PTERO_ALLOCATION_ID="$allocation_id" \

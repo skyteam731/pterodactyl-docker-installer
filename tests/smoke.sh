@@ -16,6 +16,8 @@ bash "$ROOT/install-cn.sh" --help | grep -q 'Pterodactyl Docker Installer'
 printf 'Pinned versions...\n'
 grep -q "PANEL_VERSION_DEFAULT='v1.14.1'" "$ROOT/lib/actions.sh"
 grep -q "WINGS_VERSION_DEFAULT='v1.13.1'" "$ROOT/lib/actions.sh"
+# Literal Compose interpolation syntax is intentional.
+# shellcheck disable=SC2016
 grep -q 'RECAPTCHA_ENABLED: ${RECAPTCHA_ENABLED}' "$ROOT/templates/docker-compose.yml"
 
 printf 'Safety scan...\n'

@@ -2,7 +2,11 @@
 
 set -Eeuo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
+if SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"; then
+    :
+else
+    SCRIPT_DIR=''
+fi
 
 if [[ -f "${SCRIPT_DIR}/install.sh" && -f "${SCRIPT_DIR}/lib/common.sh" ]]; then
     exec "${SCRIPT_DIR}/install.sh" --mode cn "$@"
