@@ -136,7 +136,48 @@ validate_port() {
 }
 
 validate_ipv4() {
-    [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]
+    local ip="$1" octet
+    local -a octets
+    [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+    IFS='.' read -r -a octets <<< "$ip"
+    [[ "${#octets[@]}" -eq 4 ]] || return 1
+    for octet in "${octets[@]}"; do
+        (( 10#$octet <= 255 )) || return 1
+    done
+}
+
+infer_network_mode() {
+    local public_ip="$1"
+    local private_ip="$2"
+    if [[ -n "$public_ip" && "$public_ip" == "$private_ip" ]]; then
+        printf 'direct'
+    else
+        printf 'nat'
+    fi
+}
+
+resolve_network_mode() {
+    local configured_mode="${1:-}"
+    local panel_host_port="${2:-}"
+    local panel_public_port="${3:-}"
+    if [[ -n "$configured_mode" ]]; then
+        printf '%s' "$configured_mode"
+    elif [[ -n "$panel_host_port" && "$panel_host_port" == "$panel_public_port" ]]; then
+        printf 'direct'
+    else
+        printf 'nat'
+    fi
+}
+
+network_settings_valid() {
+    local mode="$1"
+    local panel_host_port="$2"
+    local panel_public_port="$3"
+    case "$mode" in
+        direct) [[ "$panel_host_port" == "$panel_public_port" ]] ;;
+        nat) return 0 ;;
+        *) return 1 ;;
+    esac
 }
 
 compose() {
