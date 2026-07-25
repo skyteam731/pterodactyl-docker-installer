@@ -20,6 +20,7 @@ DB_PASSWORD="${DB_PASSWORD:-}"
 PANEL_URL="${PANEL_URL:-}"
 PUBLIC_IP="${PUBLIC_IP:-}"
 PRIVATE_IP="${PRIVATE_IP:-}"
+NETWORK_MODE="${NETWORK_MODE:-}"
 PANEL_HOST_PORT="${PANEL_HOST_PORT:-}"
 PANEL_PUBLIC_PORT="${PANEL_PUBLIC_PORT:-}"
 WINGS_API_PORT="${WINGS_API_PORT:-}"
@@ -31,6 +32,12 @@ ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 NODE_MEMORY="${NODE_MEMORY:-}"
 NODE_DISK="${NODE_DISK:-}"
 GAME_SUBNET="${GAME_SUBNET:-}"
+
+validate_loaded_network_settings() {
+    NETWORK_MODE="$(resolve_network_mode "${NETWORK_MODE:-}" "${PANEL_HOST_PORT:-}" "${PANEL_PUBLIC_PORT:-}")"
+    network_settings_valid "$NETWORK_MODE" "${PANEL_HOST_PORT:-}" "${PANEL_PUBLIC_PORT:-}" || \
+        die '网络配置无效：direct 模式要求 Panel 内外端口一致，NETWORK_MODE 只能是 direct 或 nat。'
+}
 
 preflight() {
     require_root
@@ -102,7 +109,7 @@ configure_docker_for_cn() {
 
 collect_settings() {
     require_root
-    local public_ip private_ip panel_host_port panel_public_port wings_port sftp_port game_port
+    local public_ip private_ip network_mode inferred_mode panel_host_port panel_public_port wings_port sftp_port game_port
     local panel_version wings_version timezone admin_email admin_username admin_password
     local db_password db_root_password node_memory node_disk default_memory default_disk
     public_ip="$(detect_public_ip)"
@@ -112,14 +119,23 @@ collect_settings() {
     validate_ipv4 "$public_ip" || die '公网 IP 格式无效。'
     prompt_default private_ip '服务器内网 IP' "$private_ip"
     validate_ipv4 "$private_ip" || die '内网 IP 格式无效。'
+    inferred_mode="$(infer_network_mode "$public_ip" "$private_ip")"
+    prompt_default network_mode '网络模式（direct=独立公网 IP，nat=端口映射）' "$inferred_mode"
+    [[ "$network_mode" == 'direct' || "$network_mode" == 'nat' ]] || die '网络模式只能是 direct 或 nat。'
     prompt_default panel_host_port 'Panel 内部监听端口' '23333'
-    prompt_default panel_public_port 'Panel 外部映射端口' '23334'
+    if [[ "$network_mode" == 'direct' ]]; then
+        panel_public_port="$panel_host_port"
+        log_info "独立公网 IP 模式：Panel 对外端口与监听端口一致（$panel_host_port）。"
+    else
+        prompt_default panel_public_port 'Panel 外部映射端口' '23334'
+    fi
     prompt_default wings_port 'Wings API 内外端口（要求 1:1）' '23335'
     prompt_default sftp_port 'Wings SFTP 内外端口（要求 1:1）' '23336'
     prompt_default game_port '默认 Minecraft 内外端口（要求 1:1）' '25565'
     for port in "$panel_host_port" "$panel_public_port" "$wings_port" "$sftp_port" "$game_port"; do
         validate_port "$port" || die "端口无效：$port"
     done
+    network_settings_valid "$network_mode" "$panel_host_port" "$panel_public_port" || die '独立公网 IP 模式下 Panel 内外端口必须一致。'
     prompt_default panel_version 'Panel 版本' "$PANEL_VERSION_DEFAULT"
     prompt_default wings_version 'Wings 版本' "$WINGS_VERSION_DEFAULT"
     prompt_default timezone '时区' 'Asia/Shanghai'
@@ -166,6 +182,7 @@ DB_ROOT_PASSWORD=$db_root_password
 PANEL_URL=http://$public_ip:$panel_public_port
 PUBLIC_IP=$public_ip
 PRIVATE_IP=$private_ip
+NETWORK_MODE=$network_mode
 PANEL_HOST_PORT=$panel_host_port
 PANEL_PUBLIC_PORT=$panel_public_port
 WINGS_API_PORT=$wings_port
@@ -255,6 +272,7 @@ pull_images() {
 install_panel() {
     require_root
     load_project_env
+    validate_loaded_network_settings
     ensure_compose_file
     prepare_directories
     compose up -d database cache panel
@@ -299,6 +317,7 @@ create_admin() {
 create_node_and_wings_config() {
     require_root
     load_project_env
+    validate_loaded_network_settings
     local location_id node_id count config_temp patched_temp game_gateway
     count="$(db_query 'SELECT COUNT(*) FROM locations;')"
     if [[ "$count" == '0' ]]; then
@@ -345,6 +364,7 @@ create_node_and_wings_config() {
 start_wings() {
     require_root
     load_project_env
+    validate_loaded_network_settings
     [[ -s /etc/pterodactyl/config.yml ]] || die '缺少 /etc/pterodactyl/config.yml，请先执行节点/Wings 配置。'
     compose up -d wings
     wait_for_container_health pterodactyl-wings 90 || die 'Wings 未正常启动。'
@@ -515,7 +535,18 @@ diagnose() {
 show_nat_guide() {
     if [[ -f "${PTERO_INSTALL_DIR}/.env" ]]; then
         load_project_env
-        cat <<EOF
+        validate_loaded_network_settings
+        if [[ "$NETWORK_MODE" == 'direct' ]]; then
+            cat <<EOF
+
+独立公网 IP 放行清单（无需 NAT 端口映射）：
+  Panel:      $PUBLIC_IP:$PANEL_HOST_PORT/TCP
+  Wings:     $PUBLIC_IP:$WINGS_API_PORT/TCP
+  SFTP:      $PUBLIC_IP:$WINGS_SFTP_PORT/TCP
+  Minecraft: $PUBLIC_IP:$GAME_PORT/TCP（需要时同时放行 UDP）
+EOF
+        else
+            cat <<EOF
 
 NAT 映射清单（Wings 与游戏端口要求 1:1）：
   Panel:    公网 $PUBLIC_IP:$PANEL_PUBLIC_PORT -> 内网 $PRIVATE_IP:$PANEL_HOST_PORT/TCP
@@ -523,6 +554,7 @@ NAT 映射清单（Wings 与游戏端口要求 1:1）：
   SFTP:    公网 $PUBLIC_IP:$WINGS_SFTP_PORT -> 内网 $PRIVATE_IP:$WINGS_SFTP_PORT/TCP
   Minecraft: 公网 $PUBLIC_IP:$GAME_PORT -> 内网 $PRIVATE_IP:$GAME_PORT/TCP（需要时同时 UDP）
 EOF
+        fi
     else
         cat "$INSTALLER_ROOT/docs/NAT.md"
     fi
@@ -549,7 +581,13 @@ full_install() {
     install_panel
     create_admin
     show_nat_guide
-    printf '\n请先在 NAT 云控制台完成以上映射，然后按 Enter 继续配置 Wings。\n'
+    local active_network_mode
+    active_network_mode="$(resolve_network_mode "${NETWORK_MODE:-}" "$PANEL_HOST_PORT" "$PANEL_PUBLIC_PORT")"
+    if [[ "$active_network_mode" == 'nat' ]]; then
+        printf '\n请先在 NAT 云控制台完成以上映射，然后按 Enter 继续配置 Wings。\n'
+    else
+        printf '\n请先在云安全组或主机防火墙放行以上端口，然后按 Enter 继续配置 Wings。\n'
+    fi
     read -r _ || true
     create_node_and_wings_config
     start_wings
