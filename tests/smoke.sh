@@ -31,8 +31,14 @@ if grep -REn --include='*.sh' '^[[:space:]]*docker[[:space:]]+(system|volume)[[:
 fi
 [[ "$(grep -Ec 'docker network rm' "$ROOT/lib/actions.sh")" == '1' ]]
 
+printf 'Release bootstrap verification...\n'
+grep -q 'checksums.txt' "$ROOT/install.sh"
+grep -q 'sha256sum' "$ROOT/install.sh"
+grep -q 'SHA-256 校验失败' "$ROOT/install.sh"
+grep -q 'actual_sha256.*,.*expected_sha256' "$ROOT/install.sh"
+
 printf 'Required files...\n'
-for required in README.md README_EN.md LICENSE SECURITY.md CHANGELOG.md templates/docker-compose.yml scripts/create-empty-server.tinker docs/NAT.md docs/OFFLINE-IMAGES-CN.md docs/RECOVERY.md; do
+for required in README.md README_EN.md CONTRIBUTING.md LICENSE SECURITY.md CHANGELOG.md .github/ISSUE_TEMPLATE/bug_report.yml .github/pull_request_template.md templates/docker-compose.yml scripts/create-empty-server.tinker docs/NAT.md docs/OFFLINE-IMAGES-CN.md docs/RECOVERY.md; do
     [[ -s "$ROOT/$required" ]]
 done
 

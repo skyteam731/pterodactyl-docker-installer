@@ -37,17 +37,37 @@ fi
 
 bootstrap_release() {
     [[ ${EUID:-$(id -u)} -eq 0 ]] || { printf '请使用 root 运行。\n' >&2; exit 1; }
-    local bootstrap_root archive url
+    local bootstrap_root archive archive_name url checksums_url checksums_file expected_sha256 actual_sha256
     bootstrap_root="/opt/pterodactyl-installer/source-$(date +%Y%m%d-%H%M%S)"
     archive="${bootstrap_root}/pterodactyl-docker-installer.tar.gz"
+    archive_name="$(basename "$archive")"
     url="${PTERO_RELEASE_URL:-https://github.com/skyteam731/pterodactyl-docker-installer/releases/latest/download/pterodactyl-docker-installer.tar.gz}"
+    checksums_url="${PTERO_CHECKSUMS_URL:-${url%/*}/checksums.txt}"
+    checksums_file="${bootstrap_root}/checksums.txt"
     mkdir -p "$bootstrap_root"
-    if ! command -v curl >/dev/null 2>&1; then
+    if ! command -v curl >/dev/null 2>&1 || ! command -v sha256sum >/dev/null 2>&1; then
         apt-get update
-        DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl tar gzip
+        DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates coreutils curl tar gzip
     fi
-    printf '下载安装器：%s\n' "$url"
+    printf '下载安装器 Release 与 SHA-256 校验文件。\n'
     curl -fL --retry 3 --connect-timeout 10 "$url" -o "$archive"
+    if [[ -n "${PTERO_RELEASE_SHA256:-}" ]]; then
+        expected_sha256="$PTERO_RELEASE_SHA256"
+    else
+        curl -fL --retry 3 --connect-timeout 10 "$checksums_url" -o "$checksums_file"
+        expected_sha256="$(awk -v name="$archive_name" '$2 == name { print $1; exit }' "$checksums_file")"
+    fi
+    [[ "$expected_sha256" =~ ^[[:xdigit:]]{64}$ ]] || {
+        printf '未找到有效的 SHA-256 校验值，拒绝解压。\n' >&2
+        exit 1
+    }
+    expected_sha256="$(printf '%s' "$expected_sha256" | tr '[:upper:]' '[:lower:]')"
+    actual_sha256="$(sha256sum "$archive" | awk '{ print $1 }')"
+    [[ "$actual_sha256" == "$expected_sha256" ]] || {
+        printf 'SHA-256 校验失败，拒绝执行下载内容。\n' >&2
+        exit 1
+    }
+    printf 'SHA-256 校验通过。\n'
     tar -xzf "$archive" -C "$bootstrap_root"
     exec "$bootstrap_root/install.sh" "$@"
 }

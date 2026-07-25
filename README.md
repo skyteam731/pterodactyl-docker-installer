@@ -32,10 +32,15 @@ curl -fsSL https://raw.githubusercontent.com/skyteam731/pterodactyl-docker-insta
 也可以下载 Release 后本地执行：
 
 ```bash
+curl -fLO https://github.com/skyteam731/pterodactyl-docker-installer/releases/latest/download/pterodactyl-docker-installer.tar.gz
+curl -fLO https://github.com/skyteam731/pterodactyl-docker-installer/releases/latest/download/checksums.txt
+sha256sum --check --ignore-missing checksums.txt
 tar -xzf pterodactyl-docker-installer.tar.gz
 cd pterodactyl-docker-installer
 sudo bash install.sh
 ```
+
+从一键入口启动时，引导程序也会在解压前自动核对 Release 中的 SHA-256。
 
 ## 菜单
 
@@ -102,6 +107,8 @@ bash tests/smoke.sh
 ```
 
 CI 会执行 Bash 语法、ShellCheck、入口帮助、版本固定和危险命令扫描。
+
+问题反馈和补丁提交见 [CONTRIBUTING.md](CONTRIBUTING.md)。请勿在 Issue 中粘贴 `.env`、`credentials.txt`、Wings token 或完整诊断日志。
 
 ## 上游资料
 

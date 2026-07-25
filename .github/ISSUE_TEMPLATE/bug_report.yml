@@ -1,0 +1,64 @@
+name: Bug report
+description: Report a reproducible installer or repair failure
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: Do not post `.env`, credentials, database passwords, Wings tokens, public IPs, or unredacted diagnostics. Report security issues using SECURITY.md.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: Distribution, version, and CPU architecture
+      placeholder: Ubuntu 24.04, x86_64
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Docker and Compose versions
+      placeholder: Docker 28.x; Docker Compose v2.x
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Installer mode
+      options:
+        - global
+        - cn
+    validations:
+      required: true
+  - type: input
+    id: action
+    attributes:
+      label: Action or menu item
+      placeholder: --action panel
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Include the smallest sequence that reproduces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Sanitized output
+      description: Redact credentials, tokens, email addresses, and public IPs.
+      render: shell
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety checks
+      options:
+        - label: I removed secrets and identifying network details from this report.
+          required: true
+        - label: This is not a confidential security vulnerability.
+          required: true
